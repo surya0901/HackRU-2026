@@ -416,3 +416,15 @@ nav{z-index:50;isolation:isolate}nav>.brand,nav>.links,nav>.actions{position:rel
 @keyframes intro-finish{to{visibility:hidden}}
 @media(max-width:600px){.intro-label{bottom:46px;font-size:17px}}
 @media(prefers-reduced-motion:reduce){.intro-splash{animation:intro-finish .01s linear .15s forwards}.intro-aperture{animation:none;opacity:0}.intro-trident,.intro-label{animation:none;opacity:0}}
+
+/* The wall of files, while a repository is being read. */
+.watch{position:fixed;inset:0;z-index:9990;overflow:hidden;background:#9a7412;color:#120d02}
+.watch:focus{outline:none}
+.watch canvas{position:absolute;inset:0;width:100%;height:100%}
+.watch-words{position:absolute;inset:auto 0 0;padding:90px max(24px,4vw) max(26px,3vw);background:linear-gradient(#9a741200,#9a7412 46%);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif}
+.watch strong{display:block;font-size:clamp(54px,12vmin,120px);line-height:.95;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.watch span{display:block;margin-top:10px;font-size:clamp(15px,2.3vmin,21px);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watch>button{position:absolute;top:22px;right:24px;border:0;background:none;color:inherit;font:600 16px/1.4 inherit;font-family:inherit;text-decoration:underline;text-underline-offset:4px}
+.watch-aperture{position:absolute;inset:0}
+.watch.closing{background:none}
+.watch.closing canvas,.watch.closing .watch-words,.watch.closing>button{visibility:hidden}

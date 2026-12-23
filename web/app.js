@@ -155,7 +155,7 @@ function chooseSourceFiles(files) {
   }).slice(0, MAX_SOURCE_FILES);
 }
 
-async function fetchSources(repository, branch, files, signal, onProgress = () => {}) {
+async function fetchSources(repository, branch, files, signal, onProgress = () => {}, onSource = () => {}) {
   const chosen = chooseSourceFiles(files);
   let bytes = 0;
   let complete = 0;
@@ -168,6 +168,7 @@ async function fetchSources(repository, branch, files, signal, onProgress = () =
     const content = await response.text();
     bytes += content.length;
     if (bytes > MAX_SOURCE_BYTES) return null;
+    onSource(file.path, content, chosen.length);
     return { path: file.path, content, size: content.length };
   });
   return { sources: fetched.filter(Boolean), chosen: chosen.length, bytes };
@@ -214,9 +215,10 @@ function scanSecrets(sources) {
 }
 
 function scanCode(sources, aiDependencies) {
+  // A dot in front means something else: pattern.exec() is a regular expression and model.eval() is PyTorch.
   const rules = [
-    { rule: 'CODE-EVAL', title: 'Dynamic code execution', sev: 'high', points: 15, re: /\b(?:eval|new\s+Function)\s*\(/g, mapping: 'CWE-95', detail: 'Dynamic code execution can turn untrusted input into executable behavior.', fix: 'Replace dynamic evaluation with an explicit parser or allowlisted command map.' },
-    { rule: 'CODE-SHELL', title: 'Shell command execution surface', sev: 'high', points: 15, re: /\b(?:exec|execSync|spawn|system|popen)\s*\(/g, mapping: 'CWE-78', detail: 'A process execution primitive is present and needs strict input boundaries.', fix: 'Use argument arrays, reject metacharacters, and allowlist commands and working directories.' },
+    { rule: 'CODE-EVAL', title: 'Dynamic code execution', sev: 'high', points: 15, re: /(?<![.\w$])(?:eval|new\s+Function)\s*\(/g, mapping: 'CWE-95', detail: 'Dynamic code execution can turn untrusted input into executable behavior.', fix: 'Replace dynamic evaluation with an explicit parser or allowlisted command map.' },
+    { rule: 'CODE-SHELL', title: 'Shell command execution surface', sev: 'high', points: 15, re: /(?<![.\w$])(?:exec|execSync|spawn|spawnSync|popen)\s*\(|\b(?:child_process|cp|subprocess|os)\.(?:exec|execSync|execFile|spawn|spawnSync|system|popen|Popen|run|call|check_output)\s*\(/g, mapping: 'CWE-78', detail: 'A process execution primitive is present and needs strict input boundaries.', fix: 'Use argument arrays, reject metacharacters, and allowlist commands and working directories.' },
     { rule: 'CODE-XSS', title: 'Raw HTML injection sink', sev: 'high', points: 14, re: /dangerouslySetInnerHTML\s*=|\.innerHTML\s*=/g, mapping: 'CWE-79', detail: 'Raw HTML reaches a browser rendering sink.', fix: 'Render text by default or sanitize with a maintained HTML sanitizer and a narrow policy.' },
     { rule: 'CODE-SQL', title: 'Possible dynamic SQL construction', sev: 'high', points: 14, re: /(?:query|execute)\s*\(\s*(?:`[^`]*\$\{|["'][^"']*["']\s*\+)/g, mapping: 'CWE-89', detail: 'A database call appears to receive dynamically constructed SQL.', fix: 'Use parameterized queries and keep identifiers behind an explicit allowlist.' },
     { rule: 'CODE-WEAKCRYPTO', title: 'Weak cryptographic primitive', sev: 'medium', points: 8, re: /createHash\s*\(\s*["'](?:md5|sha1)["']|hashlib\.(?:md5|sha1)\s*\(/gi, mapping: 'CWE-327', detail: 'MD5 or SHA-1 is used in a security-relevant code path.', fix: 'Use SHA-256+ for integrity or a password-specific KDF such as Argon2id.' },
@@ -409,7 +411,7 @@ function compareToPrevious(scan) {
   };
 }
 
-async function analyzeRepository(repository, signal, onProgress = () => {}) {
+async function analyzeRepository(repository, signal, onProgress = () => {}, onSource) {
   onProgress('metadata', 'Fetching repository and branch metadata…');
   const meta = await github(`/repos/${repository.owner}/${repository.repo}`, signal);
   const branch = meta.default_branch;
@@ -419,7 +421,7 @@ async function analyzeRepository(repository, signal, onProgress = () => {}) {
   ]);
   const files = (tree.tree || []).filter(item => item.type === 'blob');
   onProgress('source', 'Selecting security-relevant source files…');
-  const sourceBundle = await fetchSources(repository, branch, files, signal, (done, total, path) => onProgress('source', `Reading source ${done}/${total} · ${path}`));
+  const sourceBundle = await fetchSources(repository, branch, files, signal, (done, total, path) => onProgress('source', `Reading source ${done}/${total} · ${path}`), onSource);
   const packageSource = sourceBundle.sources.find(file => file.path === 'package.json');
   let packageJson = null;
   if (packageSource) { try { packageJson = JSON.parse(packageSource.content); } catch (_) {} }
@@ -482,7 +484,10 @@ async function startScan(value) {
   repoError.textContent = '';
   if (scanAbortController) scanAbortController.abort();
   scanAbortController = new AbortController();
-  openModal();
+  // Every file goes up on a wall as it is read. The plain dialog stays for reduced motion.
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const watch = !calm && window.HeimdallWatch ? new window.HeimdallWatch(() => { scanAbortController?.abort(); watch.stop(); document.body.style.overflow = ''; repoInput.focus(); }) : null;
+  if (!watch) openModal();
   modalTitle.textContent = 'Mapping the public repository';
   modalProgress.textContent = 'Fetching repository and branch metadata…';
   bar.style.width = '34%';
@@ -493,8 +498,14 @@ async function startScan(value) {
       modalProgress.textContent = message;
       bar.classList.remove('indeterminate');
       bar.style.width = `${stages[stage] || 40}%`;
-    });
+    }, watch ? (path, content, total) => watch.read(path, content, total) : undefined);
     result = scan;
+    if (watch) {
+      if (watch.gone) return;
+      scanAbortController = null;
+      await watch.finish(scan.findings, new Set(scan.findings.map(finding => plainFinding(finding).title)).size, () => openConsole(scan));
+      return;
+    }
     bar.classList.remove('indeterminate');
     bar.style.width = '100%';
     modalTitle.textContent = 'Security map ready';
@@ -505,6 +516,7 @@ async function startScan(value) {
     }, 450);
   } catch (error) {
     if (error.name === 'AbortError') return;
+    if (watch) { watch.stop(); openModal(); }
     bar.classList.remove('indeterminate');
     bar.style.width = '0%';
     modalTitle.textContent = 'We could not complete this scan';

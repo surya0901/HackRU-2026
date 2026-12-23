@@ -1,5 +1,9 @@
 # HackRU 2026 — Heimdall
 
+**[Try it](https://surya0901.github.io/HackRU-2026/)**
+
+![Pages of source code on a gold wall, two of them marked with a red line](docs/wall.jpg)
+
 Heimdall helps developers evaluate an unfamiliar repository before adding it to their project. It compares the developer's public project with the candidate tool, groups evidence-backed security findings into plain-language gaps, and prepares a redacted report that Gemini can turn into a project-specific integration plan.
 
 The product deliberately separates four evidence states: observed source evidence, inferred control gaps, simulated walkthroughs, and verified reruns. A scan is a prioritization aid, not proof that an application is safe.
@@ -10,6 +14,7 @@ The product deliberately separates four evidence states: observed source evidenc
 - A two-repository integration review: your project plus the tool you are considering
 - Real public-repository source inspection and rule-based findings
 - Dependency parsing with OSV vulnerability lookup
+- While a repository is being read, every file goes up on a wall as a page, drawn from its real line lengths, and the lines the checks flag turn red (`web/watch.js`)
 - Secret redaction and entropy-based detection
 - Evidence-backed attack paths, scan history, and change diffs
 - JSON, Markdown, and SARIF report exports
