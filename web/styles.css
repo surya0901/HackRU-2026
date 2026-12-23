@@ -428,3 +428,6 @@ nav{z-index:50;isolation:isolate}nav>.brand,nav>.links,nav>.actions{position:rel
 .watch-aperture{position:absolute;inset:0}
 .watch.closing{background:none}
 .watch.closing canvas,.watch.closing .watch-words,.watch.closing>button{visibility:hidden}
+/* The buttons stay on one line, and the links fold into the menu before they run into them. */
+.actions button{white-space:nowrap}
+@media(min-width:901px) and (max-width:1080px){.links{gap:18px}.links a:last-child{display:none}}
